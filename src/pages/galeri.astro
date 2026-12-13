@@ -2,12 +2,9 @@
 import Base from '../layouts/Base.astro';
 import PageBanner from '../components/PageBanner.astro';
 import GallerySection from '../components/GallerySection.astro';
-import { getSiteData } from '../lib/content';
-
-const { site } = await getSiteData();
 ---
 
-<Base title="Galeri" description={site.galleryText || undefined}>
+<Base title="Galeri">
   <PageBanner crumb="Galeri" />
   <GallerySection class="bg-fade" />
 </Base>

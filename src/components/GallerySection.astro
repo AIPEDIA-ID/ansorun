@@ -16,9 +16,7 @@ const photos = await getGallery();
 
 <section class:list={['section', cls]} id="galeri">
   <div class="container-x">
-    <SectionHeading title={site.galleryTitle}>
-      {site.galleryText && <p>{site.galleryText}</p>}
-    </SectionHeading>
+    <SectionHeading title={site.galleryTitle} />
     <Gallery photos={photos} />
     <div class="gal-follow">
       <!-- Link bisa diubah lewat /admin (kolom "Link Instagram") -->

@@ -33,7 +33,6 @@ export interface SiteSettings {
   instagramImage: Img | null;
   instagramUrl: string | null;
   galleryTitle: RichText;
-  galleryText: string;
   newsletterAction: string | null;
   contactUrl: string | null;
   tiktokUrl: string | null;

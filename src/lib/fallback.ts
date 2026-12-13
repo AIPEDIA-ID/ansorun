@@ -52,8 +52,7 @@ export const site: SiteSettings = {
   instagramHandle: '',
   instagramImage: null,
   instagramUrl: 'https://www.instagram.com/',
-  galleryTitle: 'Judul **Galeri**', // PLACEHOLDER: ganti judul galeri
-  galleryText: 'Subjudul galeri. PLACEHOLDER: ganti dengan teks event.',
+  galleryTitle: 'Galeri',
   newsletterAction: null,
   contactUrl: null, // TODO(data): kontak panitia
   tiktokUrl: null,
