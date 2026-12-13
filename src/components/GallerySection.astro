@@ -1,6 +1,7 @@
 ---
 import Gallery from './Gallery.astro';
 import Icon from './Icon.astro';
+import { cmsAttr } from '../lib/cms';
 import SectionHeading from './SectionHeading.astro';
 import { getSiteData, getGallery } from '../lib/content';
 
@@ -20,8 +21,8 @@ const photos = await getGallery();
     </SectionHeading>
     <Gallery photos={photos} />
     <div class="gal-follow">
-      <!-- Link diambil dari site.instagramUrl (kosong = tombol tanpa tautan) -->
-      <a class="btn-ig" href={site.instagramUrl ?? undefined} target="_blank" rel="noopener">
+      <!-- Link bisa diubah lewat /admin (kolom "Link Instagram") -->
+      <a class="btn-ig" href={site.instagramUrl ?? undefined} target="_blank" rel="noopener" {...cmsAttr('href', 'instagramUrl', 'Link Instagram')}>
         <Icon name="instagram" size={18} />
         Ikuti di Instagram
       </a>

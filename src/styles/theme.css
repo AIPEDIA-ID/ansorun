@@ -608,7 +608,6 @@
   }
   .btn-ig:hover { color: var(--t-on-dark); filter: brightness(1.08); }
   .btn-ig:active { transform: translateY(2px); }
-  .btn-ig:not([href]) { opacity: .85; cursor: default; }
 
   /* Video embed */
   .video-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--t-radius); background: var(--t-darker); }

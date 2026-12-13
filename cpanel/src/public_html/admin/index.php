@@ -182,7 +182,8 @@ if ($_POST) {
             $off = preg_match('/([+-]\d\d:\d\d|Z)$/', $f['default'], $o) ? $o[1] : '+07:00';
             $v = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/', $v) ? "$v:00$off" : $f['default'];
         } elseif ($f['type'] !== 'html' && !str_contains($f['default'], "\n")) { $v = preg_replace('/\s*\n\s*/', ' ', $v); }
-        if ($v === '' || mb_strlen($v) > 6000) { $errors[] = $f['label'] . ': is empty or too long.'; continue; }
+        $emptyOk = $f['type'] === 'url'; // link boleh dikosongkan (mis. Instagram belum ada)
+        if (($v === '' && !$emptyOk) || mb_strlen($v) > 6000) { $errors[] = $f['label'] . ': is empty or too long.'; continue; }
         if ($v === ($f['type'] === 'datetime' ? $f['default'] : cms_plain($f))) unset($values[$k]); else $values[$k] = $v;
     }
     try { $n = cms_save($values); $_SESSION['msg'] = "Saved and published ($n pages)."; }

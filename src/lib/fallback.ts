@@ -51,7 +51,7 @@ export const site: SiteSettings = {
   instagramText: '',
   instagramHandle: '',
   instagramImage: null,
-  instagramUrl: null,
+  instagramUrl: 'https://www.instagram.com/',
   galleryTitle: 'Judul **Galeri**', // PLACEHOLDER: ganti judul galeri
   galleryText: 'Subjudul galeri. PLACEHOLDER: ganti dengan teks event.',
   newsletterAction: null,
