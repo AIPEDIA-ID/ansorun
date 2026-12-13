@@ -13,36 +13,44 @@ const capCls = ['mt-2.5 px-1 text-xs leading-snug empty:hidden', dark ? 'text-wh
 const cmsImage = { url: '%%ITEM:image%%', width: '%%ITEM:w%%', height: '%%ITEM:h%%' } as unknown as GalleryPhoto['image'];
 ---
 
-<div data-gallery>
-  <ul class="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 md:gap-6" data-cms-skip>
-    {CMS_BUILD ? (
-      <>
-        <!--cms-list gallery-->
-        <li>
-          <a class="thumb" href="%%ITEM:full%%" data-full="%%ITEM:full%%">
-            <Photo image={cmsImage} alt="%%ITEM:alt%%" width={600} ratio="4/3" />
-          </a>
-          <p class:list={capCls} data-caption>%%ITEM:caption%%</p>
-        </li>
-        <!--/cms-list-->
-      </>
-    ) : (
-      photos.map((p) => (
-        <li>
-          {p.image ? (
-            <a class="thumb" href={optimize(p.image.url, 1600)} data-full={optimize(p.image.url, 1600)}>
-              <Photo image={p.image} alt={p.caption ?? ''} width={600} ratio="4/3" />
+<div data-gallery class="gal">
+  <div class="gal-viewport" data-gal-viewport>
+    <ul class="gal-track" data-gal-track data-cms-skip>
+      {CMS_BUILD ? (
+        <>
+          <!--cms-list gallery-->
+          <li class="gal-slide">
+            <a class="thumb" href="%%ITEM:full%%" data-full="%%ITEM:full%%">
+              <Photo image={cmsImage} alt="%%ITEM:alt%%" width={600} ratio="3/4" />
             </a>
-          ) : (
-            <Photo image={null} ratio="4/3" label="Foto" dark={dark} class="rounded-[4px]" />
-          )}
-          <p class:list={capCls} data-caption>{p.caption ?? ''}</p>
-        </li>
-      ))
-    )}
-  </ul>
+            <p class:list={capCls} data-caption>%%ITEM:caption%%</p>
+          </li>
+          <!--/cms-list-->
+        </>
+      ) : (
+        photos.map((p) => (
+          <li class="gal-slide">
+            {p.image ? (
+              <a class="thumb" href={optimize(p.image.url, 1600)} data-full={optimize(p.image.url, 1600)}>
+                <Photo image={p.image} alt={p.caption ?? ''} width={600} ratio="3/4" />
+              </a>
+            ) : (
+              <Photo image={null} ratio="3/4" label="Foto" dark={dark} class="rounded-[4px]" />
+            )}
+            <p class:list={capCls} data-caption>{p.caption ?? ''}</p>
+          </li>
+        ))
+      )}
+    </ul>
+  </div>
+  <button type="button" class="gal-nav gal-prev" aria-label="Foto sebelumnya" data-gal-prev data-cms-skip hidden>
+    <Icon name="prev" size={22} />
+  </button>
+  <button type="button" class="gal-nav gal-next" aria-label="Foto berikutnya" data-gal-next data-cms-skip hidden>
+    <Icon name="next" size={22} />
+  </button>
   {CMS_BUILD && <script type="application/json" data-cms-list="gallery" data-cms-skip set:html={JSON.stringify(galleryListDefaults(photos))} />}
-  <dialog class="lightbox" aria-label="Pratinjau foto">
+  <dialog class="lightbox lb-gallery" aria-label="Pratinjau foto">
     <div class="lb-stage">
       <button type="button" class="lb-close" aria-label="Tutup" data-lb-close data-cms-skip>
         <Icon name="x" size={20} />
@@ -63,43 +71,137 @@ const cmsImage = { url: '%%ITEM:image%%', width: '%%ITEM:w%%', height: '%%ITEM:h
 </div>
 
 <script>
+  const AUTOPLAY_MS = 4000; // jeda antar geser otomatis
+  const RESUME_MS = 3000;   // jeda autoplay setelah pengguna menggeser/menyentuh
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((root) => {
+    const viewport = root.querySelector<HTMLElement>('[data-gal-viewport]')!;
+    const track = root.querySelector<HTMLElement>('[data-gal-track]')!;
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-gal-prev]')!;
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-gal-next]')!;
     const dlg = root.querySelector('dialog')!;
     const big = dlg.querySelector<HTMLImageElement>('[data-lb-img]')!;
     const cap = dlg.querySelector<HTMLElement>('[data-cap]')!;
     const count = dlg.querySelector<HTMLElement>('[data-lb-count]')!;
-    const prevBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-prev]')!;
-    const nextBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-next]')!;
+    const lbPrev = dlg.querySelector<HTMLButtonElement>('[data-lb-prev]')!;
+    const lbNext = dlg.querySelector<HTMLButtonElement>('[data-lb-next]')!;
     const closeBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-close]')!;
 
-    const links = [...root.querySelectorAll<HTMLAnchorElement>('a[data-full]')];
-    if (!links.length) return;
-
-    const slides = links.map((a) => {
-      const thumbImg = a.querySelector('img');
-      const caption = a.closest('li')?.querySelector<HTMLElement>('[data-caption]')?.textContent?.trim() ?? '';
-      return {
-        full: a.dataset.full!,
-        alt: caption || thumbImg?.alt || '',
-        caption,
-      };
-    });
+    const slides = [...track.querySelectorAll<HTMLElement>('.gal-slide')];
+    const links = [...track.querySelectorAll<HTMLAnchorElement>('a[data-full]')];
+    if (!slides.length) return;
 
     const single = slides.length <= 1;
     prevBtn.hidden = single;
     nextBtn.hidden = single;
+    lbPrev.hidden = single;
+    lbNext.hidden = single;
+
+    /* ---- carousel: geser manual (sentuh native, drag mouse) + auto-slide pelan ---- */
+    const step = () => (slides[1] ? slides[1].offsetLeft - slides[0].offsetLeft : slides[0].offsetWidth);
+    const atStart = () => viewport.scrollLeft <= 4;
+    const atEnd = () => viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 4;
+    const go = (dir: 1 | -1) => {
+      if (dir === 1) {
+        if (atEnd()) viewport.scrollTo({ left: 0, behavior: 'smooth' });
+        else viewport.scrollBy({ left: step(), behavior: 'smooth' });
+      } else if (atStart()) {
+        viewport.scrollTo({ left: viewport.scrollWidth, behavior: 'smooth' });
+      } else {
+        viewport.scrollBy({ left: -step(), behavior: 'smooth' });
+      }
+    };
+    const snapToNearest = () => {
+      const x = viewport.scrollLeft;
+      const best = slides.reduce((b, s) => (Math.abs(s.offsetLeft - x) < Math.abs(b.offsetLeft - x) ? s : b), slides[0]);
+      viewport.scrollTo({ left: best.offsetLeft, behavior: 'smooth' });
+    };
+
+    let hovering = false; // kursor mouse di atas galeri
+    let focused = false;  // fokus keyboard di dalam galeri
+    let dragging = false; // mouse sedang di-drag
+    let idleUntil = 0;    // autoplay tertahan sampai waktu ini
+    const paused = () => hovering || focused || dragging || dlg.open || document.hidden || Date.now() < idleUntil;
+
+    if (!reduceMotion && !single) {
+      setInterval(() => { if (!paused()) go(1); }, AUTOPLAY_MS);
+    }
+
+    prevBtn.addEventListener('click', () => go(-1));
+    nextBtn.addEventListener('click', () => go(1));
+    root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hovering = true; });
+    root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hovering = false; });
+    root.addEventListener('focusin', () => { focused = true; });
+    root.addEventListener('focusout', (e) => { if (!root.contains(e.relatedTarget as Node)) focused = false; });
+
+    let pressed = false;
+    let startX = 0;
+    let startLeft = 0;
+    let moved = false;
+    viewport.addEventListener('pointerdown', (e) => {
+      pressed = true;
+      moved = false;
+      startX = e.clientX;
+      startLeft = viewport.scrollLeft;
+      idleUntil = Infinity;
+      if (e.pointerType === 'mouse') {
+        dragging = true;
+        viewport.classList.add('is-dragging');
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!pressed || e.pointerType !== 'mouse') return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 5) moved = true;
+      if (moved) viewport.scrollLeft = startLeft - dx;
+    });
+    const release = (e: PointerEvent) => {
+      if (!pressed) return;
+      pressed = false;
+      idleUntil = Date.now() + RESUME_MS;
+      if (e.pointerType === 'mouse') {
+        dragging = false;
+        viewport.classList.remove('is-dragging');
+        if (moved) snapToNearest();
+      }
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    // Klik yang berakhir dari drag tidak membuka lightbox
+    viewport.addEventListener('click', (e) => {
+      if (moved) { e.preventDefault(); e.stopPropagation(); }
+      moved = false;
+    }, true);
+    viewport.addEventListener('dragstart', (e) => e.preventDefault());
+
+    /* ---- lightbox: tap foto untuk pratinjau ---- */
+    if (!links.length) return;
+    const lbSlides = links.map((a) => {
+      const caption = a.closest('li')?.querySelector<HTMLElement>('[data-caption]')?.textContent?.trim() ?? '';
+      return { full: a.dataset.full!, alt: caption || a.querySelector('img')?.alt || '', caption };
+    });
 
     let current = 0;
     const show = (index: number) => {
-      current = (index + slides.length) % slides.length;
-      const s = slides[current];
+      current = (index + lbSlides.length) % lbSlides.length;
+      const s = lbSlides[current];
       big.style.opacity = '0.35';
       big.src = s.full;
       big.alt = s.alt;
-      big.onload = () => { big.style.opacity = '1'; };
-      if (big.complete) big.style.opacity = '1';
+      // Ukuran foto dipaksa pas sesuai rasionya, supaya panel lightbox ikut mengecil (tanpa area putih)
+      const fit = () => {
+        const w = big.naturalWidth;
+        const h = big.naturalHeight;
+        if (!w || !h) return;
+        const s = Math.min(1, (innerHeight * 0.76) / h, Math.min(innerWidth * 0.92 - 28, 932) / w);
+        big.style.width = `${Math.round(w * s)}px`;
+        big.style.height = `${Math.round(h * s)}px`;
+      };
+      big.onload = () => { big.style.opacity = '1'; fit(); };
+      if (big.complete) { big.style.opacity = '1'; fit(); }
       cap.textContent = s.caption;
-      count.textContent = single ? '' : `${current + 1} / ${slides.length}`;
+      count.textContent = single ? '' : `${current + 1} / ${lbSlides.length}`;
     };
 
     links.forEach((a, i) =>
@@ -111,8 +213,8 @@ const cmsImage = { url: '%%ITEM:image%%', width: '%%ITEM:w%%', height: '%%ITEM:h
     );
 
     closeBtn.addEventListener('click', () => dlg.close());
-    prevBtn.addEventListener('click', () => show(current - 1));
-    nextBtn.addEventListener('click', () => show(current + 1));
+    lbPrev.addEventListener('click', () => show(current - 1));
+    lbNext.addEventListener('click', () => show(current + 1));
 
     dlg.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1); }

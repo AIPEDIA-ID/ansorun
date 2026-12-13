@@ -8,8 +8,6 @@ import type {
 } from './types';
 import { withBase } from '../config';
 
-// Foto contoh dari Unsplash (sementara, ganti dengan foto asli sebelum rilis).
-const un = (id: string, alt: string) => ({ url: `https://images.unsplash.com/photo-${id}`, alt, width: null, height: null });
 // Aset resmi ANSORUN (hasil olahan dari .docs/assets_bank) — file ada di public/brand/
 const brand = (file: string, alt: string, width: number, height: number): Img => ({ url: withBase(`/brand/${file}`), alt, width, height });
 
@@ -21,18 +19,6 @@ export const venuePhotos: Img[] = [
 export const racepackPhoto: Img = brand('racepack-flatlay.webp', 'Isi racepack ANSORUN 2027: jersey, tas serut, nomor dada, air minum, roti, multivitamin, kartu e-money, kalender puasa', 1578, 997);
 export const aboutQuote = 'Tiap Ayunan Kaki, Hadirkan Toleransi untuk Jalan Berbagi'; // judul proposal hal. 2. TODO: belum ada field CMS
 export const eventBackdrop: Img = brand('gate.webp', 'Gate start dan finish ANSORUN 2027', 2000, 729);
-
-const photo = {
-  sunrise: un('1552674605-db6ffd4facb5', 'Pelari saat matahari terbit'),
-  silhouette: un('1594882645126-14020914d58d', 'Siluet pelari di bukit'),
-  trackTop: un('1502904550040-7534597429ae', 'Pelari di lintasan dilihat dari atas'),
-  sprint: un('1532444458054-01a7dd3e9fca', 'Pelari berlomba di lintasan'),
-  road: un('1571008887538-b36bb32f4571', 'Kaki pelari di jalan raya'),
-  trail: un('1486218119243-13883505764c', 'Pelari di jalan pedesaan'),
-  block: un('1461896836934-ffe607ba8211', 'Pelari bersiap di start block'),
-  laces: un('1483721310020-03333e577078', 'Pelari mengikat tali sepatu'),
-  stairs: un('1476480862126-209bfaa8edc8', 'Sepatu lari di tangga'),
-};
 
 /*
  * KEBIJAKAN KONTEN: hanya fakta dari materi klien (nama, tagline, tanggal, kategori, nama item
@@ -66,8 +52,8 @@ export const site: SiteSettings = {
   instagramHandle: '',
   instagramImage: null,
   instagramUrl: null,
-  galleryTitle: 'Galeri', // /galeri tidak ada di nav
-  galleryText: '',
+  galleryTitle: 'Judul **Galeri**', // PLACEHOLDER: ganti judul galeri
+  galleryText: 'Subjudul galeri. PLACEHOLDER: ganti dengan teks event.',
   newsletterAction: null,
   contactUrl: null, // TODO(data): kontak panitia
   tiktokUrl: null,
@@ -252,5 +238,6 @@ export const racepack: RacepackPage = {
   contact: TBD, // TODO(data): kontak panitia
 };
 
-// 6 tile placeholder agar layout /galeri terlihat sebelum foto diunggah (halaman tidak ada di nav)
-export const gallery: GalleryPhoto[] = [photo.sprint, photo.road, photo.trail, photo.block, photo.laces, photo.stairs].map((image) => ({ caption: null, image }));
+// Foto contoh galeri (public/galeri/, 1200x1600) agar layout terlihat sebelum foto diunggah lewat CMS
+const galleryFile = (n: number): Img => ({ url: withBase(`/galeri/foto-${String(n).padStart(2, '0')}.jpg`), alt: 'Foto galeri', width: 1200, height: 1600 });
+export const gallery: GalleryPhoto[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ caption: null, image: galleryFile(n) }));
