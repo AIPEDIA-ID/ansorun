@@ -1,0 +1,22 @@
+---
+import Gallery from './Gallery.astro';
+import SectionHeading from './SectionHeading.astro';
+import { getSiteData, getGallery } from '../lib/content';
+
+interface Props {
+  class?: string;
+}
+const { class: cls = '' } = Astro.props;
+
+const { site } = await getSiteData();
+const photos = await getGallery();
+---
+
+<section class:list={['section', cls]} id="galeri">
+  <div class="container-x">
+    <SectionHeading title={site.galleryTitle}>
+      {site.galleryText && <p>{site.galleryText}</p>}
+    </SectionHeading>
+    <Gallery photos={photos} />
+  </div>
+</section>

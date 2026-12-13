@@ -13,10 +13,10 @@ export const withBase = (path: string): string => {
   return base ? `${base}${path}` : path;
 };
 
-// Galeri sengaja tidak ada di nav (halaman /galeri tetap ada, belum ditampilkan).
 export const nav = [
   { href: withBase('/'), label: 'Beranda' },
   { href: withBase('/#tentang'), label: 'Tentang' },
+  { href: withBase('/#galeri'), label: 'Galeri' },
   { href: withBase('/#race'), label: 'Race Info' },
   { href: withBase('/racepack'), label: 'Racepack' },
 ] as const;

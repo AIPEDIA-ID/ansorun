@@ -1,51 +1,131 @@
 ---
 import { img as optimize } from '../lib/img';
-import { ui } from '../config';
+import { CMS_BUILD } from '../lib/cms';
+import { galleryListDefaults } from '../lib/gallery-list';
 import Photo from './Photo.astro';
+import Icon from './Icon.astro';
 import type { GalleryPhoto } from '../lib/types';
 
 interface Props { photos: GalleryPhoto[]; dark?: boolean }
 const { photos, dark = false } = Astro.props;
+const capCls = ['mt-2.5 px-1 text-xs leading-snug empty:hidden', dark ? 'text-white/60' : 'text-ink-soft'];
+// CMS build only: a placeholder photo that cms.php fills per row (%%ITEM:…%% tokens are strings in the HTML).
+const cmsImage = { url: '%%ITEM:image%%', width: '%%ITEM:w%%', height: '%%ITEM:h%%' } as unknown as GalleryPhoto['image'];
 ---
 
 <div data-gallery>
-  <ul class="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5">
-    {
+  <ul class="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 md:gap-6" data-cms-skip>
+    {CMS_BUILD ? (
+      <>
+        <!--cms-list gallery-->
+        <li>
+          <a class="thumb" href="%%ITEM:full%%" data-full="%%ITEM:full%%">
+            <Photo image={cmsImage} alt="%%ITEM:alt%%" width={600} ratio="4/3" />
+          </a>
+          <p class:list={capCls} data-caption>%%ITEM:caption%%</p>
+        </li>
+        <!--/cms-list-->
+      </>
+    ) : (
       photos.map((p) => (
         <li>
           {p.image ? (
-            <a class="thumb" href={optimize(p.image.url, 1600)} data-full={optimize(p.image.url, 1600)} data-caption={p.caption ?? ''}>
+            <a class="thumb" href={optimize(p.image.url, 1600)} data-full={optimize(p.image.url, 1600)}>
               <Photo image={p.image} alt={p.caption ?? ''} width={600} ratio="4/3" />
             </a>
           ) : (
             <Photo image={null} ratio="4/3" label="Foto" dark={dark} class="rounded-[4px]" />
           )}
-          {p.caption && <p class:list={['mt-2 text-xs', dark ? 'text-white/60' : 'text-ink-soft']}>{p.caption}</p>}
+          <p class:list={capCls} data-caption>{p.caption ?? ''}</p>
         </li>
       ))
-    }
+    )}
   </ul>
+  {CMS_BUILD && <script type="application/json" data-cms-list="gallery" data-cms-skip set:html={JSON.stringify(galleryListDefaults(photos))} />}
   <dialog class="lightbox" aria-label="Pratinjau foto">
-    <img alt="" class="max-h-[80vh] w-full object-contain" />
-    <p class="mt-2 text-center text-xs text-ink-soft" data-cap></p>
-    <form method="dialog" class="mt-3 text-center"><button class="btn btn-blue">{ui.closeLightbox}</button></form>
+    <div class="lb-stage">
+      <button type="button" class="lb-close" aria-label="Tutup" data-lb-close data-cms-skip>
+        <Icon name="x" size={20} />
+      </button>
+      <button type="button" class="lb-nav lb-nav-prev" aria-label="Foto sebelumnya" data-lb-prev data-cms-skip>
+        <Icon name="prev" size={22} />
+      </button>
+      <img alt="" data-lb-img />
+      <button type="button" class="lb-nav lb-nav-next" aria-label="Foto berikutnya" data-lb-next data-cms-skip>
+        <Icon name="next" size={22} />
+      </button>
+    </div>
+    <div class="mt-2.5 flex items-center justify-between gap-3 px-1">
+      <p class="text-sm font-semibold text-ink empty:hidden" data-cap></p>
+      <span class="ml-auto text-xs font-semibold text-ink-soft" data-lb-count></span>
+    </div>
   </dialog>
 </div>
 
 <script>
   document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((root) => {
     const dlg = root.querySelector('dialog')!;
-    const big = dlg.querySelector('img')!;
+    const big = dlg.querySelector<HTMLImageElement>('[data-lb-img]')!;
     const cap = dlg.querySelector<HTMLElement>('[data-cap]')!;
-    root.querySelectorAll<HTMLAnchorElement>('a[data-full]').forEach((a) =>
+    const count = dlg.querySelector<HTMLElement>('[data-lb-count]')!;
+    const prevBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-prev]')!;
+    const nextBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-next]')!;
+    const closeBtn = dlg.querySelector<HTMLButtonElement>('[data-lb-close]')!;
+
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('a[data-full]')];
+    if (!links.length) return;
+
+    const slides = links.map((a) => {
+      const thumbImg = a.querySelector('img');
+      const caption = a.closest('li')?.querySelector<HTMLElement>('[data-caption]')?.textContent?.trim() ?? '';
+      return {
+        full: a.dataset.full!,
+        alt: caption || thumbImg?.alt || '',
+        caption,
+      };
+    });
+
+    const single = slides.length <= 1;
+    prevBtn.hidden = single;
+    nextBtn.hidden = single;
+
+    let current = 0;
+    const show = (index: number) => {
+      current = (index + slides.length) % slides.length;
+      const s = slides[current];
+      big.style.opacity = '0.35';
+      big.src = s.full;
+      big.alt = s.alt;
+      big.onload = () => { big.style.opacity = '1'; };
+      if (big.complete) big.style.opacity = '1';
+      cap.textContent = s.caption;
+      count.textContent = single ? '' : `${current + 1} / ${slides.length}`;
+    };
+
+    links.forEach((a, i) =>
       a.addEventListener('click', (e) => {
         e.preventDefault();
-        big.src = a.dataset.full!;
-        big.alt = a.dataset.caption ?? '';
-        cap.textContent = a.dataset.caption ?? '';
+        show(i);
         dlg.showModal();
       }),
     );
+
+    closeBtn.addEventListener('click', () => dlg.close());
+    prevBtn.addEventListener('click', () => show(current - 1));
+    nextBtn.addEventListener('click', () => show(current + 1));
+
+    dlg.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); show(current + 1); }
+    });
+
+    let touchX = 0;
+    dlg.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0]?.clientX ?? 0; }, { passive: true });
+    dlg.addEventListener('touchend', (e) => {
+      const dx = (e.changedTouches[0]?.clientX ?? 0) - touchX;
+      if (Math.abs(dx) > 40) show(current + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   });
 </script>

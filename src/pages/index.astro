@@ -8,6 +8,7 @@ import SectionHeading from '../components/SectionHeading.astro';
 import MatteImage from '../components/MatteImage.astro';
 import RouteTabs from '../components/RouteTabs.astro';
 import Prizes from '../components/Prizes.astro';
+import GallerySection from '../components/GallerySection.astro';
 import ContactList from '../components/ContactList.astro';
 import { getSiteData, getAbout, getHome, getContact } from '../lib/content';
 import { md, rich } from '../lib/text';
@@ -50,7 +51,7 @@ for (const s of sponsors) groups.set(s.role, [...(groups.get(s.role) ?? []), s])
   <Hero site={site} sponsors={groups} />
 
   <!-- 02. ABOUT ANSORUN: the event and its social mission -->
-  <section class="section bg-fade" id="tentang">
+  <section class="section section-flush-b bg-fade" id="tentang">
     <div class="container-x">
       <!-- Heading and quote on the left, text on the right -->
       <div class="grid items-stretch gap-8 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.5fr)] lg:gap-12">
@@ -91,6 +92,9 @@ for (const s of sponsors) groups.set(s.role, [...(groups.get(s.role) ?? []), s])
       }
     </div>
   </section>
+
+  <!-- 02b. GALLERY: photo gallery above event highlights -->
+  <GallerySection class="section-flush-t bg-pattern" />
 
   <!-- 03. EVENT HIGHLIGHTS: promo video -->
   <section class="section photo-bg on-dark" id="video" style={`background-image:url(${eventBackdrop.url})`}>

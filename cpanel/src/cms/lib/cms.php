@@ -157,7 +157,9 @@ function cms_item_tokens(array $item, array $list, int $number): array {
     $fallback = $list['fallback'] ?? ['src' => '', 'alt' => ''];
     $title = (string)($item['title'] ?? '');
     $desc = (string)($item['description'] ?? '');
+    $caption = (string)($item['caption'] ?? '');
     $image = (string)($item['image'] ?? '');
+    $full = (string)($item['full'] ?? '');
     $alt = (string)($item['alt'] ?? '');
     $hasImage = $image !== '';
     $emoji = trim((string)($item['emoji'] ?? '')) ?: '🎁';
@@ -165,7 +167,10 @@ function cms_item_tokens(array $item, array $list, int $number): array {
     return [
         '%%ITEM:title%%' => $e($title),
         '%%ITEM:desc%%' => $e($desc),
+        '%%ITEM:caption%%' => $e($caption),
         '%%ITEM:image%%' => $e($image),
+        '%%ITEM:full%%' => $e($full !== '' ? $full : $image),
+        '%%ITEM:alt%%' => $e($alt !== '' ? $alt : ($caption !== '' ? $caption : $title)),
         '%%ITEM:w%%' => $hasImage ? (string)(int)($item['w'] ?? 0) : '',
         '%%ITEM:h%%' => $hasImage ? (string)(int)($item['h'] ?? 0) : '',
         '%%ITEM:n%%' => (string)$number,

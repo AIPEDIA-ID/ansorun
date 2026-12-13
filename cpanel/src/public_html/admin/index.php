@@ -12,9 +12,41 @@ function back(): void { $p = (string)($_GET['p'] ?? ''); $dir = rtrim(dirname($_
 /* Keys are the first CSS class of each template section (see sectionLabel in scripts/cms-build.mjs). If you rename a class, update its label here too. */
 $SECTIONS = ['hero-poster' => 'Hero', 'tentang' => 'About', 'highlight' => 'Event highlights', 'race' => 'Race information', 'info' => 'Race info',
     'rute' => 'Route', 'hadiah' => 'Prizes & racepack', 'langkah' => 'How to join', 'daftar' => 'Registration', 'faq' => 'FAQ', 'kontak' => 'Contact',
-    'header' => 'Menu', 'footer' => 'Footer', 'seo' => 'Page title & description (SEO)', 'page-banner' => 'Page banner', 'halaman' => 'Page content',
+    'galeri' => 'Gallery', 'header' => 'Menu', 'footer' => 'Footer', 'seo' => 'Page title & description (SEO)', 'page-banner' => 'Page banner', 'halaman' => 'Page content',
     'hero-countdown' => 'Countdown', 'pb-14' => 'Countdown', 'video' => 'Video', 'section' => 'Images & other',
     'registration' => 'Registration'];
+
+/* Shared list specifications (Racepack items, Gallery photos). Key matches data-cms-list name. */
+$LIST_SPECS = [
+    'racepack' => [
+        'tab' => 'lists',
+        'label' => 'Racepack items',
+        'hint' => 'One row per item, in display order. Items with a photo appear as cards on Home. Items without a photo are listed as "Coming soon" in the picker. Rows without a title are dropped on save.',
+        'add' => '+ Add item',
+        'no_photo' => 'No photo: shows "Coming soon"',
+        'empty' => ['emoji' => '🎁'],
+        'fields' => [
+            ['key' => 'title', 'label' => 'Title', 'class' => ''],
+            ['key' => 'description', 'label' => 'Description', 'class' => ''],
+            ['key' => 'alt', 'label' => 'Photo alt text', 'class' => ''],
+            ['key' => 'emoji', 'label' => 'Emoji', 'class' => 'max-w-24'],
+        ],
+    ],
+    'gallery' => [
+        'tab' => 'gallery',
+        'label' => 'Gallery photos',
+        'hint' => 'One row per photo, in display order. Upload JPG, PNG, WebP, or GIF photos. Rows without a photo are dropped on save.',
+        'add' => '+ Add photo',
+        'no_photo' => 'No photo selected yet',
+        'empty' => [],
+        'fields' => [
+            ['key' => 'caption', 'label' => 'Caption (optional)', 'class' => ''],
+            ['key' => 'alt', 'label' => 'Photo alt text (optional)', 'class' => ''],
+        ],
+    ],
+];
+$LIST_TABS = []; // tab slug => spec, with the list key added as 'name'
+foreach ($LIST_SPECS as $k => $s) $LIST_TABS[$s['tab']] = ['name' => $k] + $s;
 
 /* Shared Tailwind classes for the login and admin pages. */
 $F = 'mt-1.5 w-full rounded-lg border border-line bg-white px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-lime';
@@ -31,22 +63,26 @@ function fieldTitle(array $field): string {
     return $field['label'];
 }
 
-/** One row in the Racepack items list. data-f = column name; input names are rebuilt by JS to match row order. */
-/** Prints one Racepack items row. The markup lives in cms/admin/list-row.html; this only fills in the values. */
-function list_row(array $item, string $fallbackSrc): void {
+/** Prints one repeated-list row (Racepack item or Gallery photo). The shell lives in cms/admin/list-row.html. */
+function list_row(array $spec, array $item, string $fallbackSrc): void {
     global $F, $BTN_SMALL;
     $image = (string)($item['image'] ?? '');
+    $preview = $image !== '' ? $image : ($fallbackSrc !== '' ? $fallbackSrc : 'data:image/svg+xml,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 12"/>'));
+    $fieldsHtml = '';
+    foreach ($spec['fields'] as $col) {
+        $k = $col['key'];
+        $cls = trim($F . ' ' . ($col['class'] ?? ''));
+        $fieldsHtml .= '<label class="block text-sm font-semibold">' . esc($col['label'])
+            . '<input type="text" data-f="' . esc($k) . '" value="' . esc((string)($item[$k] ?? '')) . '" class="' . $cls . '"></label>';
+    }
     $values = [
-        'preview' => esc($image !== '' ? $image : $fallbackSrc),
-        'photo_note' => esc($image !== '' ? 'Photo' : 'No photo: shows "Coming soon"'),
+        'preview' => esc($preview),
+        'photo_note' => esc($image !== '' ? 'Photo' : $spec['no_photo']),
         'image' => esc($image),
+        'full' => esc((string)($item['full'] ?? '')),
         'w' => esc((string)($item['w'] ?? '')),
         'h' => esc((string)($item['h'] ?? '')),
-        'title' => esc((string)($item['title'] ?? '')),
-        'description' => esc((string)($item['description'] ?? '')),
-        'alt' => esc((string)($item['alt'] ?? '')),
-        'emoji' => esc((string)($item['emoji'] ?? '')),
-        'field_class' => $F,   // class strings contain no characters that need escaping
+        'fields' => $fieldsHtml,
         'btn_class' => $BTN_SMALL,
     ];
     $replace = [];
@@ -95,26 +131,35 @@ catch (Throwable $e) { $_SESSION['msg'] = 'Failed to apply new version: ' . $e->
 if ($_POST) {
     if (!cms_csrf_ok()) { $_SESSION['msg'] = 'Session expired. Please try again.'; back(); }
     $errors = [];
-    /* Repeated lists (Racepack items): posted as list[NAME][i][column], images as listup[NAME][i] */
+    /* Repeated lists (Racepack items, Gallery photos): posted as list[NAME][i][column], images as listup[NAME][i] */
     foreach ($m['lists'] ?? [] as $name => $L) {
         if (empty($_POST['list_submitted'][$name]) && empty($_POST['list_reset'][$name])) continue;
         if (!empty($_POST['list_reset'][$name])) { unset($values['lists'][$name]); continue; }
         $items = [];
         foreach ($_POST['list'][$name] ?? [] as $i => $r) {
             $title = trim(str_replace("\r", '', (string)($r['title'] ?? '')));
-            if ($title === '') continue; // rows without a title are dropped
-            $img = trim((string)($r['image'] ?? '')); $w = (int)($r['w'] ?? 0); $h = (int)($r['h'] ?? 0);
+            // Dropped before any upload, so a skipped row never leaves a stray file behind
+            if ($name === 'racepack' && $title === '') continue;
+            $caption = trim(str_replace("\r", '', (string)($r['caption'] ?? '')));
+            $img = trim((string)($r['image'] ?? ''));
+            $full = trim((string)($r['full'] ?? ''));
+            $w = (int)($r['w'] ?? 0);
+            $h = (int)($r['h'] ?? 0);
             $err = $_FILES['listup']['error'][$name][$i] ?? UPLOAD_ERR_NO_FILE;
+            $label = $title !== '' ? $title : ($caption !== '' ? $caption : ('Item #' . ($i + 1)));
             if ($err === UPLOAD_ERR_OK) {
                 $tmp = $_FILES['listup']['tmp_name'][$name][$i];
                 $info = @getimagesize($tmp) ?: [0, 0];
                 $r2 = cms_upload(['error' => $err, 'size' => $_FILES['listup']['size'][$name][$i], 'tmp_name' => $tmp], [], $base);
-                if ($r2[0] === '!') { $errors[] = "$title: " . substr($r2, 1); } else { $img = $r2; $w = (int)$info[0]; $h = (int)$info[1]; }
+                if ($r2[0] === '!') { $errors[] = "$label: " . substr($r2, 1); } else { $img = $r2; $full = ''; $w = (int)$info[0]; $h = (int)$info[1]; }
             }
+            if ($name === 'gallery' && $img === '') continue; // gallery rows without a photo are dropped
             $items[] = [
                 'title' => $title,
                 'description' => trim(str_replace("\r", '', (string)($r['description'] ?? ''))),
+                'caption' => $caption,
                 'image' => $img,
+                'full' => $full,
                 'w' => $img !== '' ? $w : null,
                 'h' => $img !== '' ? $h : null,
                 'alt' => trim((string)($r['alt'] ?? '')),
@@ -147,8 +192,9 @@ if ($_POST) {
 }
 
 /* ---- layout: sidebar tabs per page */
-$PAGE_NAMES = ['index.html' => 'Home', 'racepack/index.html' => 'Racepack', 'lists' => 'Racepack items', 'registration' => 'Registration'];
-$PAGE_URLS = ['index.html' => '/', 'racepack/index.html' => '/racepack/', 'galeri/index.html' => '/galeri/', '404.html' => '/404.html'];
+$PAGE_NAMES = ['index.html' => 'Home', 'racepack/index.html' => 'Racepack', 'galeri/index.html' => 'Gallery', 'registration' => 'Registration']
+    + array_map(fn($s) => $s['label'], $LIST_TABS);
+$PAGE_URLS = ['index.html' => '/', 'racepack/index.html' => '/racepack/', 'galeri/index.html' => '/galeri/', 'gallery' => '/galeri/', '404.html' => '/404.html'];
 $count = [];
 foreach ($m['pages'] as $keys) foreach ($keys as $k) $count[$k] = ($count[$k] ?? 0) + 1;
 $tabs = [];
@@ -162,15 +208,27 @@ $registrationKeys = array_keys(array_filter($fields, fn($f) => ($f['section'] ??
 foreach ($tabs as $name => $keys) $tabs[$name] = array_values(array_diff($keys, $registrationKeys));
 $tabs = array_filter($tabs);
 
-// Only these tabs: Home, Racepack, Racepack items (repeated list), Registration, Menu/footer/buttons
+// Pages: Home, Racepack, Gallery. Shared: Racepack items, Gallery photos, Registration, Menu/footer/buttons
+$listTabEntries = [];
+foreach ($LIST_TABS as $tabKey => $spec) {
+    if (isset($m['lists'][$spec['name']])) $listTabEntries[$tabKey] = [$spec['name']];
+}
 $tabs = array_merge(
-    array_intersect_key($tabs, ['index.html' => 1, 'racepack/index.html' => 1]),
-    ['lists' => ['racepack']],
+    array_intersect_key($tabs, ['index.html' => 1, 'racepack/index.html' => 1, 'galeri/index.html' => 1]),
+    $listTabEntries,
     ['registration' => $registrationKeys],
     array_intersect_key($tabs, ['umum' => 1])
 );
-$listCount = count($values['lists']['racepack'] ?? ($m['lists']['racepack']['items'] ?? []));
+$firstSharedTab = array_key_first($listTabEntries) ?? 'registration';
+$tabCount = function (string $t) use ($LIST_TABS, $tabs, $values, $m): int {
+    if (isset($LIST_TABS[$t])) {
+        $ln = $LIST_TABS[$t]['name'];
+        return count($values['lists'][$ln] ?? ($m['lists'][$ln]['items'] ?? []));
+    }
+    return count($tabs[$t] ?? []);
+};
 $cur = isset($tabs[$_GET['p'] ?? '']) ? $_GET['p'] : (string)array_key_first($tabs);
+$activeList = $LIST_TABS[$cur] ?? null;
 $tabName = fn($t) => $t === 'umum' ? 'Menu, footer, buttons' : ($PAGE_NAMES[$t] ?? $t);
 $sections = [];
 foreach ($tabs[$cur] ?? [] as $k) if (isset($fields[$k])) $sections[$fields[$k]['section']][] = $k;
@@ -185,9 +243,9 @@ admin_head($h($tabName($cur)) . ' — CMS');
     <?php foreach ($tabs as $t => $keys):
       // Sidebar groups (desktop only; on phones the tabs wrap in one row)
       if ($t === 'index.html') echo '<p class="hidden px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-white/50 md:block">Pages</p>';
-      if ($t === 'lists') echo '<p class="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-white/50 md:block">Shared</p>';
+      if ($t === $firstSharedTab) echo '<p class="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-white/50 md:block">Shared</p>';
     ?>
-    <a href="?p=<?= $h(rawurlencode((string)$t)) ?>" class="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm <?= $t === $cur ? 'bg-lime font-bold text-ink' : 'text-white/85 hover:bg-white/10' ?>"><?= $h($tabName($t)) ?><span class="text-xs <?= $t === $cur ? 'opacity-70' : 'opacity-60' ?>"><?= $t === 'lists' ? $listCount : count($keys) ?></span></a>
+    <a href="?p=<?= $h(rawurlencode((string)$t)) ?>" class="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm <?= $t === $cur ? 'bg-lime font-bold text-ink' : 'text-white/85 hover:bg-white/10' ?>"><?= $h($tabName($t)) ?><span class="text-xs <?= $t === $cur ? 'opacity-70' : 'opacity-60' ?>"><?= $tabCount((string)$t) ?></span></a>
     <?php endforeach; ?>
   </nav>
   <div class="mt-3 border-t border-white/15 px-2 pt-3 text-sm md:mt-auto"><?= $h($_SESSION['user']) ?> · <a href="?keluar" class="font-semibold text-lime">Log out</a><br><a href="/" target="_blank" class="font-semibold text-lime">View site ↗</a></div>
@@ -197,7 +255,7 @@ admin_head($h($tabName($cur)) . ' — CMS');
 <div class="max-w-3xl">
   <h1 class="text-2xl font-extrabold"><?= $h($tabName($cur)) ?></h1>
   <p class="mt-1 text-soft"><?= isset($PAGE_URLS[$cur]) ? '<a href="' . $h($PAGE_URLS[$cur]) . '" target="_blank" class="font-semibold text-brand underline-offset-2 hover:underline">View page ↗</a> · ' : '' ?>Edit, then click <b class="text-ink">Save &amp; publish</b>. Long text supports <code class="rounded bg-line/60 px-1.5 py-0.5 text-[13px]">**bold**</code>, <code class="rounded bg-line/60 px-1.5 py-0.5 text-[13px]">*italic*</code>, <code class="rounded bg-line/60 px-1.5 py-0.5 text-[13px]">[text](link)</code>.</p>
-  <?php if ($cur !== 'lists'): ?>
+  <?php if (!$activeList): ?>
   <div class="mt-3 flex gap-1">
     <button type="button" class="rounded-full px-3 py-1.5 text-sm font-semibold text-brand hover:bg-brand/10" onclick="document.querySelectorAll('details').forEach(d=>d.open=true)">Expand all</button>
     <button type="button" class="rounded-full px-3 py-1.5 text-sm font-semibold text-brand hover:bg-brand/10" onclick="document.querySelectorAll('details').forEach(d=>d.open=false)">Collapse all</button>
@@ -207,22 +265,23 @@ admin_head($h($tabName($cur)) . ' — CMS');
   <?php if ($msg): ?><div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900"><?= $h($msg) ?></div><?php endif; ?>
   <?php foreach ($errors as $e): ?><div class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700"><?= $h($e) ?></div><?php endforeach; ?>
 
-  <?php if ($cur === 'lists'):
-    $name = 'racepack';
+  <?php if ($activeList):
+    $name = $activeList['name'];
     $L = $m['lists'][$name] ?? ['items' => [], 'fallback' => ['src' => '', 'alt' => '']];
     $rows = $values['lists'][$name] ?? $L['items'];
+    $fallbackSrc = (string)($L['fallback']['src'] ?? '');
   ?>
-  <form method="post" action="?p=lists" enctype="multipart/form-data" id="listform" class="mt-4">
+  <form method="post" action="?p=<?= $h(rawurlencode((string)$cur)) ?>" enctype="multipart/form-data" id="listform" data-list="<?= $h($name) ?>" class="mt-4">
     <input type="hidden" name="csrf" value="<?= $h(cms_csrf()) ?>">
-    <input type="hidden" name="list_submitted[racepack]" value="1">
-    <p class="text-sm text-soft">One row per item, in display order. Items with a photo appear as cards on Home. Items without a photo are listed as "Coming soon" in the picker. Rows without a title are dropped on save.</p>
+    <input type="hidden" name="list_submitted[<?= $h($name) ?>]" value="1">
+    <p class="text-sm text-soft"><?= $h($activeList['hint']) ?></p>
     <div id="rows" class="mt-4 grid gap-3">
-      <?php foreach ($rows as $it) list_row($it, (string)($L['fallback']['src'] ?? '')); ?>
+      <?php foreach ($rows as $it) list_row($activeList, $it, $fallbackSrc); ?>
     </div>
-    <template id="row-tpl"><?php list_row(['emoji' => '🎁'], (string)($L['fallback']['src'] ?? '')); ?></template>
+    <template id="row-tpl"><?php list_row($activeList, $activeList['empty'], $fallbackSrc); ?></template>
     <div class="mt-4 flex flex-wrap items-center gap-4">
-      <button type="button" id="add" class="<?= $BTN_SMALL ?>">+ Add item</button>
-      <label class="inline-flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="list_reset[racepack]" value="1" class="size-4 accent-brand"> Reset to default</label>
+      <button type="button" id="add" class="<?= $BTN_SMALL ?>"><?= $h($activeList['add']) ?></button>
+      <label class="inline-flex items-center gap-2 text-sm text-soft"><input type="checkbox" name="list_reset[<?= $h($name) ?>]" value="1" class="size-4 accent-brand"> Reset to default</label>
     </div>
     <div class="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-white/90 px-4 py-3 backdrop-blur md:left-64 md:px-8">
       <button class="<?= $B ?>">Save &amp; publish</button>
@@ -234,10 +293,11 @@ admin_head($h($tabName($cur)) . ' — CMS');
       const rows = document.getElementById('rows');
       const tpl = document.getElementById('row-tpl');
       const form = document.getElementById('listform');
+      const listName = form.dataset.list;
       // input names = current row order (called after every row change and before submit)
       const reindex = () => [...rows.querySelectorAll('[data-row]')].forEach((row, i) =>
         row.querySelectorAll('[data-f]').forEach((el) => {
-          el.name = el.dataset.f === 'file' ? `listup[racepack][${i}]` : `list[racepack][${i}][${el.dataset.f}]`;
+          el.name = el.dataset.f === 'file' ? `listup[${listName}][${i}]` : `list[${listName}][${i}][${el.dataset.f}]`;
         }));
       rows.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-act]');
