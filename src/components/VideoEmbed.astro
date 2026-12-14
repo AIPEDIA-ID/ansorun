@@ -1,5 +1,6 @@
 ---
 import { ui, withBase } from '../config';
+import { cmsAttr } from '../lib/cms';
 import Icon from './Icon.astro';
 
 interface Props { youtubeId: string; poster?: string; title?: string }
@@ -7,7 +8,8 @@ const { youtubeId, poster = withBase('/brand/kv.webp'), title = ui.videoTitle } 
 ---
 
 <!-- Klik untuk memuat iframe (tanpa autoplay saat load, tidak ada request YouTube sebelum diklik) -->
-<div class="video-frame" data-video={youtubeId} data-title={title}>
+<!-- Field CMS: klien boleh menempel link YouTube lengkap atau hanya ID; script di bawah mengambil ID-nya -->
+<div class="video-frame" data-video={youtubeId} data-title={title} {...cmsAttr('data-video', 'videoId', 'Link video YouTube (boleh link lengkap)')}>
   <img src={poster} alt="" width="1600" height="900" loading="lazy" decoding="async" class="h-full w-full object-cover" />
   <button type="button" class="video-play" aria-label={`${ui.watchVideo}: ${title}`}>
     <span class="video-play-btn"><Icon name="play" size={32} /></span>
@@ -15,10 +17,17 @@ const { youtubeId, poster = withBase('/brand/kv.webp'), title = ui.videoTitle } 
 </div>
 
 <script>
+  // Terima ID mentah (dQw4w9WgXcQ) atau link (youtu.be/ID, youtube.com/watch?v=ID, /shorts/ID, /embed/ID)
+  const youtubeIdOf = (value: string): string => {
+    const v = value.trim();
+    const m = v.match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : v;
+  };
+
   document.querySelectorAll<HTMLElement>('[data-video]').forEach((box) => {
     box.querySelector('button')?.addEventListener('click', () => {
       const f = document.createElement('iframe');
-      f.src = `https://www.youtube-nocookie.com/embed/${box.dataset.video}?autoplay=1&rel=0`;
+      f.src = `https://www.youtube-nocookie.com/embed/${youtubeIdOf(box.dataset.video ?? '')}?autoplay=1&rel=0`;
       f.title = box.dataset.title ?? '';
       f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
       f.allowFullscreen = true;
